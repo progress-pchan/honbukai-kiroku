@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>本部会記録メーカー</title>
+<style>
+@font-face { font-family: "Minutes"; src: url("font.ttf"); font-display: swap; }
+:root { --bg:#eef1f0; --card:#fff; --ink:#1d2625; --sub:#5a6765; --line:#ccd5d3; --main:#14594f; --soft:#e2eeeb; --danger:#a5332b; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font-family:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif; line-height:1.6; padding-bottom:calc(84px + env(safe-area-inset-bottom)); }
+header { max-width:1240px; margin:auto; padding:20px 16px 4px; display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; justify-content:space-between; }
+h1 { font-size:1.3rem; margin:0; }
+main { max-width:1240px; margin:auto; padding:12px 16px; display:grid; gap:20px; }
+@media (min-width:960px) { main { grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; } #previewWrap { position:sticky; top:12px; max-height:calc(100vh - 110px); overflow:auto; } }
+form { display:grid; gap:16px; min-width:0; }
+fieldset { border:1px solid var(--line); border-radius:10px; background:var(--card); padding:16px; margin:0; min-width:0; }
+legend { font-weight:700; float:left; width:100%; padding:0; margin-bottom:10px; }
+legend + * { clear:both; }
+.grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.full { grid-column:1/-1; }
+label { display:block; font-size:.85rem; color:var(--sub); min-width:0; }
+input,textarea,select { display:block; width:100%; min-width:0; margin-top:2px; font:inherit; font-size:16px; color:var(--ink); background:#fff; border:1px solid var(--line); border-radius:7px; padding:9px 10px; min-height:44px; }
+input[type=date],input[type=time] { -webkit-appearance:none; appearance:none; }
+textarea { resize:vertical; }
+.check { display:flex; gap:10px; align-items:center; margin-top:14px; font-size:.9rem; color:var(--ink); }
+.check input { width:20px; height:20px; min-height:0; margin:0; flex:none; }
+button { font:inherit; font-weight:600; min-height:44px; border-radius:8px; border:1px solid var(--line); background:#fff; color:var(--main); padding:8px 14px; cursor:pointer; }
+button:disabled { opacity:.45; cursor:default; }
+button.primary { background:var(--main); border-color:var(--main); color:#fff; }
+:focus-visible { outline:3px solid #e0a526; outline-offset:1px; }
+.item { border-top:1px solid var(--line); padding:12px 0 16px; }
+.bar { display:flex; gap:6px; align-items:center; margin-bottom:6px; }
+.bar b { margin-right:auto; }
+.bar button { min-width:44px; padding:4px 10px; }
+.bar .del { color:var(--danger); }
+.add { width:100%; border-style:dashed; background:var(--soft); }
+#previewWrap h2 { font-size:1rem; margin:0 0 8px; }
+#preview svg { display:block; width:100%; height:auto; background:#fff; border:1px solid var(--line); margin-bottom:12px; }
+#warn { color:var(--danger); font-size:.9rem; margin:0; }
+#warn:not(:empty) { margin-bottom:8px; }
+.actions { position:fixed; inset:auto 0 0; background:var(--card); border-top:1px solid var(--line); padding:12px 16px calc(12px + env(safe-area-inset-bottom)); display:flex; gap:10px; justify-content:center; z-index:2; }
+.actions button { flex:1; max-width:260px; }
+.note { font-size:.82rem; color:var(--sub); margin:0; }
+@media (min-width:960px) { #toPreview { display:none; } }
+</style>
+</head>
+<body>
+<header><h1>本部会記録メーカー</h1><button type="button" id="next">次回分を作る</button></header>
+<main>
+<form id="form" autocomplete="off">
+  <fieldset><legend>概要</legend>
+    <div class="grid">
+      <label>第何回<input id="no" type="number" inputmode="numeric" min="1" placeholder="16"></label>
+      <label>開催日<input id="date" type="date"></label>
+      <label>開始<input id="start" type="time"></label>
+      <label>終了<input id="end" type="time"></label>
+      <label class="full">会場<input id="place"></label>
+      <label class="full">欠席者<input id="absent" placeholder="いなければ空欄"></label>
+      <label class="full">編集責任者<input id="editor"></label>
+    </div>
+  </fieldset>
+  <fieldset><legend>審議</legend>
+    <div><div id="topics"></div><button type="button" class="add" data-add="topics">審議を追加</button></div>
+  </fieldset>
+  <fieldset><legend>連絡</legend>
+    <div><div id="notices"></div><button type="button" class="add" data-add="notices">連絡を追加</button></div>
+  </fieldset>
+  <fieldset><legend>今後の日程</legend>
+    <div><div id="plans"></div><button type="button" class="add" data-add="plans">日程を追加</button></div>
+  </fieldset>
+  <fieldset><legend>そのほか</legend>
+    <div>
+    <label>「1.はじめ」に書く内容<textarea id="opening" rows="2" placeholder="なければ空欄"></textarea></label>
+    <label class="check"><input id="summary" type="checkbox">「2.議題」「3.確認事項・諸連絡」にも項目名を載せる</label>
+    </div>
+  </fieldset>
+  <p class="note">入力内容はこの端末のブラウザにだけ自動保存され、どこにも送信されません。</p>
+</form>
+<section id="previewWrap"><h2>プレビュー</h2><p id="warn" role="status"></p><div id="preview">読み込み中…</div></section>
+</main>
+<div class="actions"><button type="button" id="toPreview">プレビュー</button><button type="button" id="share" hidden>共有</button><button type="button" id="save" class="primary" disabled>PDFを保存</button></div>
+<datalist id="results"><option value="承認"><option value="否決"><option value="継続審議"><option value="条件付き承認"></datalist>
+<datalist id="slots"><option value="昼"><option value="放課後"><option value="朝"></datalist>
+
+<script src="vendor.js"></script>
+<script>
+"use strict";
+/* ===== よく変える設定 ===== */
+const CONFIG = {
+  organization: "生徒会本部",
+  meeting: "本部会",            // 表題「第○回本部会記録」
+  regularMeeting: "定例本部会", // 会議の名称「第○回定例本部会」
+  place: "第二理科講義室",
+  start: "12:05",
+  end: "12:25"
+};
+const KEY = "honbukai-minutes-v1";
+const $ = id => document.getElementById(id);
+const FIELDS = ["no","date","start","end","place","absent","editor","opening"];
+const NEW = {
+  topics: () => ({ title:"", result:"承認", memo:"", remark:"" }),
+  notices: () => ({ title:"", body:"", remark:"" }),
+  plans: () => ({ date:"", title:"", slot:"" })
+};
+const UI = {
+  topics: { name:"審議", rows:[["title","議題","キャンドルアートの実施について"],["result","結果","","results"],["memo","補足（任意）","","area"],["remark","備考欄（任意）",""]] },
+  notices: { name:"連絡", rows:[["title","見出し","應管より"],["body","内容","","area"],["remark","備考欄（任意）",""]] },
+  plans: { name:"日程", rows:[["date","日付","","date"],["title","予定","本部会"],["slot","時間帯","放課後","slots"]] }
+};
+function today() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
+function blank() {
+  return { no:"", date:today(), start:CONFIG.start, end:CONFIG.end, place:CONFIG.place, absent:"", editor:"", opening:"", summary:false,
+    topics:[NEW.topics()], notices:[], plans:[] };
+}
+let state = blank();
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = { ...state, ...s }; } catch (e) {}
+
+/* ===== フォーム ===== */
+function drawItems(kind) {
+  const box = $(kind); box.textContent = "";
+  state[kind].forEach((item, i) => {
+    const el = document.createElement("div"); el.className = "item";
+    const bar = document.createElement("div"); bar.className = "bar";
+    const b = document.createElement("b"); b.textContent = `${UI[kind].name} ${i+1}`; bar.append(b);
+    const btn = (text, label, fn, off, cls) => { const x = document.createElement("button"); x.type = "button"; x.textContent = text; x.setAttribute("aria-label", `${UI[kind].name}${i+1}を${label}`); x.disabled = !!off; if (cls) x.className = cls; x.onclick = () => { fn(); drawItems(kind); changed(); }; bar.append(x); };
+    const list = state[kind], swap = j => { [list[i], list[j]] = [list[j], list[i]]; };
+    btn("↑", "上へ移動", () => swap(i-1), i === 0);
+    btn("↓", "下へ移動", () => swap(i+1), i === list.length-1);
+    btn("削除", "削除", () => list.splice(i, 1), false, "del");
+    const grid = document.createElement("div"); grid.className = "grid";
+    for (const [key, label, ph, type] of UI[kind].rows) {
+      const l = document.createElement("label"); l.textContent = label;
+      if (["title","memo","body"].includes(key)) l.className = "full";
+      const f = document.createElement(type === "area" ? "textarea" : "input");
+      if (type === "area") f.rows = 2; else if (type === "date") f.type = "date"; else if (type) f.setAttribute("list", type);
+      f.placeholder = ph; f.value = item[key] || "";
+      f.oninput = () => { item[key] = f.value; changed(); };
+      l.append(f); grid.append(l);
+    }
+    el.append(bar, grid); box.append(el);
+  });
+}
+function drawForm() {
+  FIELDS.forEach(k => $(k).value = state[k]); $("summary").checked = state.summary;
+  Object.keys(UI).forEach(drawItems);
+}
+FIELDS.forEach(k => $(k).addEventListener("input", () => { state[k] = $(k).value; changed(); }));
+$("summary").addEventListener("change", () => { state.summary = $("summary").checked; changed(); });
+$("form").addEventListener("submit", e => e.preventDefault());
+document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
+  const k = b.dataset.add; state[k].push(NEW[k]()); drawItems(k); changed();
+  $(k).lastElementChild.querySelector("input").focus();
+});
+$("next").onclick = () => {
+  if (!confirm("回数を1つ進めて、審議・連絡・欠席者を空にします。会場と編集責任者、これからの日程は残ります。よろしいですか？")) return;
+  const old = state; state = blank();
+  Object.assign(state, { no: old.no ? String(Number(old.no)+1) : "", place:old.place, editor:old.editor, start:old.start, end:old.end, summary:old.summary, plans:old.plans.filter(p => p.date > state.date) });
+  drawForm(); changed(); scrollTo(0, 0);
+};
+$("toPreview").onclick = () => $("previewWrap").scrollIntoView({ behavior:"smooth" });
+let timer;
+function changed() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  clearTimeout(timer); timer = setTimeout(preview, 150);
+}
+
+/* ===== 紙面の組み立て（単位 pt、A4） ===== */
+const W = 595.28, H = 841.89, COL = [35, 113, 446, 557], LH = 12.8, FS = 10.5, BOTTOM = 795;
+let font = null, fontBytes = null, missing = new Set();
+const widths = new Map();
+function clean(s) {
+  return Array.from(String(s ?? "").normalize("NFC").replace(/\t/g, " ").replace(/[\r\u200b-\u200d\ufe0e\ufe0f]/g, ""), c => {
+    if (c === "\n" || font.hasGlyphForCodePoint(c.codePointAt(0))) return c;
+    missing.add(c); return "〓";
+  }).join("");
+}
+function charW(c) { if (!widths.has(c)) widths.set(c, font.glyphForCodePoint(c.codePointAt(0)).advanceWidth / font.unitsPerEm); return widths.get(c); }
+const textW = (s, size) => Array.from(s).reduce((w, c) => w + charW(c), 0) * size;
+function wrap(text, max, size = FS) {
+  const out = [];
+  for (const para of clean(text).split("\n")) {
+    let line = "";
+    for (const c of para) {
+      if (line && textW(line + c, size) > max) {
+        let carry = "";
+        if ("、。，．・）)」』】ーっゃゅょッャュョ！？!?".includes(c) && line.length > 1) { const a = Array.from(line); carry = a.pop(); line = a.join(""); }
+        out.push(line); line = carry;
+      }
+      line += c;
+    }
+    out.push(line);
+  }
+  return out;
+}
+const WEEK = "日月火水木金土";
+function parseDate(s) { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ""); if (!m) return null; const [y, mo, d] = [+m[1], +m[2], +m[3]]; return { y, mo, d, w: WEEK[new Date(y, mo-1, d).getDay()] }; }
+function longDate(s) { const d = parseDate(s); if (!d) return "令和　年　月　日"; const r = d.y - 2018; return `${r > 0 ? `令和${r === 1 ? "元" : r}` : d.y}年${d.mo}月${d.d}日（${d.w}）`; }
+function shortDate(s) { const d = parseDate(s); return d ? `${d.mo}月${d.d}日(${d.w})` : ""; }
+function jpTime(s) { const m = /^(\d\d):(\d\d)/.exec(s || ""); return m ? `${+m[1]}時${+m[2]}分` : "　時　分"; }
+const mark = i => i < 26 ? String.fromCharCode(97+i) : String(i+1);
+
+function layout(s) {
+  missing = new Set();
+  const pages = [[]]; let page = pages[0];
+  const text = (str, x, y, size = FS, align = "l") => {
+    str = clean(str); if (!str) return;
+    const w = textW(str, size); page.push({ t:str, x: align === "c" ? x-w/2 : align === "r" ? x-w : x, y, size });
+  };
+  const line = (x1, y1, x2, y2) => page.push({ l:[x1, y1, x2, y2] });
+  const topics = s.topics.filter(t => t.title.trim() || t.memo.trim());
+  const notices = s.notices.filter(n => n.title.trim() || n.body.trim());
+  const plans = s.plans.filter(p => p.date || p.title.trim());
+  const no = s.no || "　";
+
+  text(`第${no}回${CONFIG.meeting}記録`, W/2, 51, 16, "c");
+  text(longDate(s.date), 561, 73, FS, "r");
+  text(CONFIG.organization, 561, 87.4, FS, "r");
+  text(`編集責任者　${s.editor}`, 561, 101.8, FS, "r");
+  let y = 116; const step = 14.3;
+  const put = (str, x) => { for (const l of wrap(str, 557-x)) { if (y > BOTTOM) newPage(); text(l, x, y); y += step; } };
+  const newPage = () => { page = []; pages.push(page); y = 50; };
+  put("1. 概要", 36);
+  put(`会議の名称　第${no}回${CONFIG.regularMeeting}`, 54);
+  put(`開催日時　${longDate(s.date)}${jpTime(s.start)}から${jpTime(s.end)}まで`, 54);
+  put(`会場　${s.place}`, 54);
+  put(`欠席　${s.absent}`, 54);
+  put("2. 議題", 36);
+  put("(1)審議", 43);
+  if (s.summary && topics.length) topics.forEach((t, i) => put(`${mark(i)}.${t.title}`, 54)); else y += step;
+  y += step;
+  put("3. 確認事項・諸連絡", 36);
+  if (s.summary && notices.length + plans.length) { notices.forEach(n => put(`・${n.title || n.body.split("\n")[0]}`, 54)); if (plans.length) put("・今後の日程について", 54); }
+  y += step * .9;
+  if (y > BOTTOM - 80) newPage();
+  put("4. 議事録", 36);
+
+  // 議事録の表：まとまりごとに行を作る
+  const cw = COL[2]-COL[1]-10, rw = COL[3]-COL[2]-10, groups = [];
+  const row = (str, indent = 0) => wrap(str, cw-indent).map(c => ({ c, x:indent }));
+  const add = (rows, remark = "", time = "") => {
+    const r = remark.trim() ? wrap(remark, rw) : [];
+    while (rows.length < r.length) rows.push({ c:"" });
+    r.forEach((v, i) => rows[i].r = v);
+    if (time) rows[0].time = time;
+    groups.push(rows);
+  };
+  const gap = () => groups.push(null);
+  add([{ c:"ー開始ー", center:true }, ...row("1.はじめ"), ...(s.opening.trim() ? row(s.opening.trim(), 7) : [])], "", s.start);
+  gap();
+  topics.forEach((t, i) => {
+    add([...(i ? [] : row("2.審議")), ...row(`${mark(i)}.${t.title}`), ...(t.memo.trim() ? row(t.memo.trim(), 7) : []), ...(t.result.trim() ? row(`→${t.result.trim()}`, 7) : [])], (i || !t.remark.trim() ? "" : "\n") + t.remark);
+    gap();
+  });
+  if (!topics.length) { add(row("2.審議")); gap(); }
+  let first = true; const head = () => { const h = first ? row("3.連絡") : []; first = false; return h; };
+  notices.forEach((n, i) => add([...head(), ...(n.title.trim() ? row(`・${n.title}`) : []), ...(n.body.trim() ? row(n.title.trim() ? n.body.trim() : `・${n.body.trim()}`, n.title.trim() ? 7 : 0) : [])], (i || !n.remark.trim() ? "" : "\n") + n.remark));
+  if (plans.length) add([...head(), ...row("・今後の日程について"), ...plans.flatMap(p => row(`${shortDate(p.date)}${p.title}${p.slot.trim() ? `(${p.slot.trim()})` : ""}`, 7))]);
+  if (first) add(head());
+  gap();
+  add([{ c:"ー終了ー", center:true }], "", s.end);
+
+  let top;
+  const openTable = () => {
+    top = y - step + 3.2;
+    line(COL[0], top, COL[3], top); line(COL[0], top+24, COL[3], top+24);
+    [["時 間",0],["内 容",1],["備 考",2]].forEach(([t, i]) => text(t, (COL[i]+COL[i+1])/2, top+16, FS, "c"));
+    y = top + 41;
+  };
+  const closeTable = () => { const b = y - LH + 7; line(COL[0], b, COL[3], b); COL.forEach(x => line(x, top, x, b)); };
+  const breakPage = () => { closeTable(); newPage(); openTable(); };
+  openTable();
+  let fresh = true;
+  for (const g of groups) {
+    if (!g) { if (!fresh) y += LH; continue; }
+    if (!fresh && g.length <= 15 && y + (g.length-1)*LH > BOTTOM) { breakPage(); }
+    for (const r of g) {
+      if (y > BOTTOM) breakPage();
+      if (r.time) text(r.time, (COL[0]+COL[1])/2, y, FS, "c");
+      if (r.center) text(r.c, (COL[1]+COL[2])/2, y, FS, "c"); else text(r.c, COL[1]+5+(r.x || 0), y);
+      if (r.r) text(r.r, COL[2]+5, y);
+      y += LH; fresh = false;
+    }
+  }
+  closeTable();
+  return pages;
+}
+
+/* ===== プレビュー（SVG）と PDF は同じ紙面データから描く ===== */
+function preview() {
+  if (!font) return;
+  const NS = "http://www.w3.org/2000/svg", box = $("preview"); 
+  const svgs = layout(state).map((ops, i) => {
+    const svg = document.createElementNS(NS, "svg"); svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", `${i+1}ページ目`);
+    for (const o of ops) {
+      const e = document.createElementNS(NS, o.l ? "line" : "text");
+      const a = o.l ? { x1:o.l[0], y1:o.l[1], x2:o.l[2], y2:o.l[3], stroke:"#000", "stroke-width":1 } : { x:o.x, y:o.y, "font-size":o.size, "font-family":"Minutes", style:"white-space:pre;font-kerning:none" };
+      for (const k in a) e.setAttribute(k, a[k]);
+      if (o.t) e.textContent = o.t;
+      svg.append(e);
+    }
+    return svg;
+  });
+  box.replaceChildren(...svgs);
+  $("warn").textContent = missing.size ? `印刷できない文字は〓になります：${[...missing].join(" ")}` : "";
+}
+async function makePdf() {
+  const { PDFDocument, rgb } = PDFLib;
+  const pages = layout(state), doc = await PDFDocument.create();
+  doc.registerFontkit(fontkit); doc.setTitle(fileName().replace(".pdf", "")); doc.setLanguage("ja");
+  const f = await doc.embedFont(fontBytes, { subset:true, features:{ kern:false, liga:false, palt:false } });
+  for (const ops of pages) {
+    const p = doc.addPage([W, H]);
+    for (const o of ops) {
+      if (o.l) p.drawLine({ start:{ x:o.l[0], y:H-o.l[1] }, end:{ x:o.l[2], y:H-o.l[3] }, thickness:1, color:rgb(0,0,0), lineCap:2 });
+      else p.drawText(o.t, { x:o.x, y:H-o.y, size:o.size, font:f });
+    }
+  }
+  return new Blob([await doc.save()], { type:"application/pdf" });
+}
+const fileName = () => `第${state.no || "_"}回${CONFIG.meeting}記録.pdf`;
+async function run(btn, fn) {
+  const label = btn.textContent; btn.disabled = true; btn.textContent = "作成中…";
+  try { await fn(await makePdf()); }
+  catch (e) { if (e.name !== "AbortError") { console.error(e); alert("PDFを出力できませんでした。もう一度押してください。"); } }
+  finally { btn.disabled = false; btn.textContent = label; }
+}
+$("save").onclick = () => run($("save"), blob => {
+  const a = document.createElement("a"), url = URL.createObjectURL(blob);
+  a.href = url; a.download = fileName(); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+});
+$("share").onclick = () => run($("share"), blob => navigator.share({ files:[new File([blob], fileName(), { type:"application/pdf" })] }));
+
+drawForm();
+(async () => {
+  try {
+    const r = await fetch("font.ttf"); if (!r.ok) throw new Error(r.status);
+    fontBytes = await r.arrayBuffer(); font = fontkit.create(new Uint8Array(fontBytes));
+    $("save").disabled = false;
+    try { $("share").hidden = !navigator.canShare?.({ files:[new File(["x"], "x.pdf", { type:"application/pdf" })] }); } catch (e) {}
+    preview();
+  } catch (e) { console.error(e); $("preview").textContent = "フォントを読み込めませんでした。font.ttf と vendor.js が index.html と同じ場所にあるか確認し、ページを再読み込みしてください。"; }
+})();
+</script>
+</body>
+</html>
